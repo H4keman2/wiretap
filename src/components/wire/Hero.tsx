@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Activity, ListFilter, Radar, Sparkles, Users } from "lucide-react";
 
@@ -31,6 +32,18 @@ export function Hero({
   connected: boolean;
   isPro: boolean;
 }) {
+  // Re-render every 5s so the "updated … ago" label ticks like the
+  // LiveStatusNote below it — freshLabel reads Date.now() at render time,
+  // and this component otherwise only re-renders when the parent does.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => {
+      // No point re-rendering the freshness label while backgrounded.
+      if (!document.hidden) tick((n) => n + 1);
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
+
   const fresh = freshLabel(updatedAt);
 
   return (
