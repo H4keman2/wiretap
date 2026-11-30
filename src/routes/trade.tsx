@@ -337,7 +337,7 @@ function TradePage() {
   const ids = [...a, ...b].map((p) => p.id);
   const both = a.length > 0 && b.length > 0;
 
-  const { data, isPending, isError, refetch, isFetching } = useQuery({
+  const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ["trade", format, ids.join(","), key ?? ""],
     queryFn: () =>
       getWatchlistPlayers({ data: { ids, format, licenseKey: key ?? "", requirePro: true } }),
@@ -350,6 +350,11 @@ function TradePage() {
   const sideB = b.map((p) => data?.find((d) => d.id === p.id)).filter((p) => !!p);
   const ready = both && !!data && sideA.length === a.length && sideB.length === b.length;
   const analysis = ready ? analyzeTrade(sideA, sideB, format) : null;
+  // A failed refresh keeps the last comparison on screen with its own stale
+  // note above it, so the full error card only shows when there is no
+  // comparison to fall back on — except a lapsed license, which stays visible
+  // because it explains why the refresh failed.
+  const showComparisonError = isError && (!data || String(error).includes("PRO_REQUIRED"));
 
   const colorA = teamColor(a[0]?.team ?? null);
   const colorB = teamColor(b[0]?.team ?? null);
@@ -471,7 +476,7 @@ function TradePage() {
         </div>
       )}
 
-      {both && isError && (
+      {both && showComparisonError && (
         <div role="status" className="rounded-xl border border-border bg-card p-4">
           <p className="text-xs text-muted-foreground">
             Player data is unavailable right now. Try again in a moment.
@@ -486,9 +491,25 @@ function TradePage() {
         </div>
       )}
 
+      {both && isError && data && !showComparisonError && (
+        <div role="status" className="rounded-xl border border-border bg-card p-3">
+          <p className="text-xs text-muted-foreground">
+            Couldn&apos;t refresh just now — showing the last comparison.{" "}
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="font-bold text-turf underline disabled:opacity-50"
+            >
+              Try again
+            </button>
+          </p>
+        </div>
+      )}
+
       {both &&
         data &&
-        !isError &&
+        !showComparisonError &&
         !ready &&
         (() => {
           const missing = [...a, ...b].filter((p) => !data.find((d) => d.id === p.id));
@@ -509,7 +530,7 @@ function TradePage() {
           );
         })()}
 
-      {analysis && !isError && (
+      {analysis && !showComparisonError && (
         <>
           <section
             role="status"
