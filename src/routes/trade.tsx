@@ -80,6 +80,10 @@ function PlayerSearch({
   // so without this gate the stale listbox (and Enter-to-add) would stay
   // live under the error card, offering players for the wrong query.
   const visible = isError ? undefined : results?.filter((r) => !exclude.includes(r.id));
+  // While the 200 ms debounce hasn't caught up (or the fresh search is
+  // still in flight), `visible` still holds the previous query's players —
+  // the same staleness the Enter handler already guards against.
+  const stale = debounced.trim() !== query.trim() || isFetching;
   const open = query.trim().length >= 2;
   const hasResults = open && !!visible && visible.length > 0;
 
@@ -130,7 +134,7 @@ function PlayerSearch({
             // Don't add from a stale list: while the 200 ms debounce hasn't
             // caught up (or the fresh search is still in flight), `visible`
             // still holds the previous query's players.
-            if (debounced.trim() !== query.trim() || isFetching) return;
+            if (stale) return;
             const picked = visible?.[Math.min(active, count - 1)];
             if (picked) select(picked);
           }}
@@ -198,7 +202,12 @@ function PlayerSearch({
                     role="option"
                     id={optionId(i)}
                     aria-selected={isActive}
-                    onClick={() => select(r)}
+                    onClick={() => {
+                      // Same guard as Enter: a click on the stale listbox
+                      // would add a player for the previous query.
+                      if (stale) return;
+                      select(r);
+                    }}
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-2 text-left",
                       isActive && "bg-secondary ring-1 ring-action",
