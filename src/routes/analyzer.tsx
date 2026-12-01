@@ -481,15 +481,19 @@ function Analyzer() {
 
           <section className="space-y-4">
             <SectionLabel>
-              All {result.targetSlot} targets under {maxOwnership}% owned
+              {cred
+                ? `All ${result.targetSlot} free agents in your league`
+                : `All ${result.targetSlot} targets under ${maxOwnership}% owned`}
             </SectionLabel>
             {result.recommendations.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-4">
                 <p className="text-xs text-muted-foreground">
-                  Nothing under {maxOwnership}% rostered at {result.targetSlot}. Raise the
-                  threshold.
+                  {cred
+                    ? `Nothing free at ${result.targetSlot} right now.`
+                    : `Nothing under ${maxOwnership}% rostered at ${result.targetSlot}. Raise the
+                  threshold.`}
                 </p>
-                {maxOwnership < 100 && (
+                {!cred && maxOwnership < 100 && (
                   <button
                     type="button"
                     onClick={() => setMaxOwnership((v) => Math.min(100, v + 20))}
