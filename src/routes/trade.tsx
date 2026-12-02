@@ -40,6 +40,8 @@ export const Route = createFileRoute("/trade")({
 
 type Pick = { id: string; name: string; team: string | null; position: string };
 
+const TRADE_KEY = "wiretap.trade.v1";
+
 function PlayerSearch({
   slotLabel,
   exclude,
@@ -326,6 +328,40 @@ function TradePage() {
   const [format, setFormat] = useState<ScoringFormat>("ppr");
   const [a, setA] = useState<Pick[]>([]);
   const [b, setB] = useState<Pick[]>([]);
+  // The two sides survive leaving the page — every other builder surface
+  // in the app persists to localStorage, and the trade page was the one
+  // that didn't, so a half-built comparison vanished on navigation.
+  const [sidesLoaded, setSidesLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(TRADE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { a?: unknown; b?: unknown };
+        const validPicks = (v: unknown): v is Pick[] =>
+          Array.isArray(v) &&
+          v.every(
+            (p): p is Pick =>
+              !!p &&
+              typeof p === "object" &&
+              typeof (p as Pick).id === "string" &&
+              typeof (p as Pick).name === "string",
+          );
+        if (validPicks(parsed.a)) setA(parsed.a);
+        if (validPicks(parsed.b)) setB(parsed.b);
+      }
+    } catch {
+      /* corrupted or unavailable storage — start empty */
+    }
+    setSidesLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!sidesLoaded) return;
+    try {
+      window.localStorage.setItem(TRADE_KEY, JSON.stringify({ a, b }));
+    } catch {
+      /* ignore */
+    }
+  }, [a, b, sidesLoaded]);
   const { isPro, key, loaded: proLoaded } = usePro();
   const { connection, loaded: connectionLoaded } = useEspnConnection();
   // Once a format is picked in the selector below, that choice wins.
