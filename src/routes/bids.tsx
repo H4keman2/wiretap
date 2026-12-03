@@ -370,6 +370,25 @@ function BidsPage() {
 
       <section ref={availableRef} tabIndex={-1} className="space-y-3 outline-none">
         <SectionLabel>Available in your league</SectionLabel>
+        {/* A failed background refresh keeps the cached list below; the note
+            says so instead of letting the stale ranking read as current. The
+            PRO_REQUIRED case never reaches here — needsPro renders the Pro
+            card above instead. */}
+        {players.isError && players.data && (
+          <div role="status" className="rounded-xl border border-border bg-card p-3">
+            <p className="text-xs text-muted-foreground">
+              Couldn&apos;t refresh just now — showing the last free agents.{" "}
+              <button
+                type="button"
+                onClick={() => players.refetch()}
+                disabled={players.isFetching}
+                className="font-bold text-turf underline disabled:opacity-50"
+              >
+                Try again
+              </button>
+            </p>
+          </div>
+        )}
         {needsPro ? (
           <div className="rounded-xl border border-action/40 bg-action/5 p-4 text-sm">
             <p className="font-bold">Live league free agents is a Pro feature</p>
@@ -385,7 +404,7 @@ function BidsPage() {
             <span className="sr-only" role="status">Loading players…</span>
             <Skeleton className="h-60 w-full" aria-hidden="true" />
           </>
-        ) : players.isError ? (
+        ) : players.isError && !players.data ? (
           <div className="rounded-xl border border-border bg-card p-4">
             <p role="alert" className="text-sm text-muted-foreground">
               Player data is unavailable right now. Try again in a moment.
@@ -398,9 +417,9 @@ function BidsPage() {
               Try again
             </button>
           </div>
-        ) : list.length === 0 ? (
+        ) : !players.isError && list.length === 0 ? (
           <p className="text-sm text-muted-foreground">No free agents found at this position.</p>
-        ) : list.length === 1 ? (
+        ) : !players.isError && list.length === 1 ? (
           <p className="text-sm text-muted-foreground">
             That is the only free agent at this position — it is the best pickup above.
           </p>
