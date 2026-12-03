@@ -341,6 +341,25 @@ function WatchlistPage() {
           </div>
         )}
 
+        {/* A failed refetch over a cached empty list shows nothing without
+            this: the no-data card needs !data, the stale note needs players,
+            and the empty card below is gated on !isError. */}
+        {isError && data && data.length === 0 && (
+          <div role="status" className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">
+              Player data is unavailable right now. Try again in a moment.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="mt-3 rounded bg-action px-4 py-2 text-xs font-bold uppercase text-action-foreground disabled:opacity-50"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
         {entries.length > 0 && !isPending && !isError && (data?.length ?? 0) === 0 && (
           <div role="status" className="rounded-xl border border-border bg-card p-4">
             <p className="text-xs text-muted-foreground">
