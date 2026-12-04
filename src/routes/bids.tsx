@@ -170,7 +170,7 @@ function BidsPage() {
             <span className="sr-only" role="status">Loading budget…</span>
             <Skeleton className="col-span-3 h-20" aria-hidden="true" />
           </>
-        ) : budget.isError ? (
+        ) : budget.isError && !budget.data ? (
           <div className="col-span-3 rounded-xl border border-destructive/40 p-4 text-sm text-destructive">
             <p>
               Couldn't load your league budget — check your connection, or try again in a moment.
@@ -215,6 +215,25 @@ function BidsPage() {
           </>
         )}
       </section>
+      {/* A failed background refresh keeps the cached strip above; the note
+          says so instead of letting the stale budget read as current. The
+          PRO_REQUIRED case never reaches here — needsPro renders the Pro
+          card above instead. */}
+      {budget.isError && budget.data && (
+        <div role="status" className="rounded-xl border border-border bg-card p-3">
+          <p className="text-xs text-muted-foreground">
+            Couldn&apos;t refresh just now — showing the last budget figures.{" "}
+            <button
+              type="button"
+              onClick={() => budget.refetch()}
+              disabled={budget.isFetching}
+              className="font-bold text-turf underline disabled:opacity-50"
+            >
+              Try again
+            </button>
+          </p>
+        </div>
+      )}
       {left !== null && left < 0 && (
         <p role="status" className="px-1 text-xs font-bold text-destructive">
           You're ${Math.abs(left).toLocaleString()} over budget — lower some planned bids before waivers run.
