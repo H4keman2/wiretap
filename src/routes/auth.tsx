@@ -92,16 +92,24 @@ function AuthPage() {
   async function handleGoogle() {
     setBusy(true);
     setError(null);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) {
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+      });
+      if (result.error) {
+        setError("Google sign-in didn't complete. Try again.");
+        return;
+      }
+      if (result.redirected) return;
+      navigate({ to: "/" });
+    } catch {
+      // A throw (network failure, blocked popup/redirect) used to leave the
+      // button disabled forever with no error shown — same shape as
+      // handleEmail's catch, so the form stays usable.
       setError("Google sign-in didn't complete. Try again.");
+    } finally {
       setBusy(false);
-      return;
     }
-    if (result.redirected) return;
-    navigate({ to: "/" });
   }
 
   return (
