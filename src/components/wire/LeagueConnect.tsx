@@ -187,6 +187,15 @@ export function LeagueConnect() {
                     className={cn(buttonVariants({ variant: "destructive" }))}
                     onClick={() => {
                       clear();
+                      // The dialog promises re-entry, so the form must come
+                      // back empty — otherwise the typed league ID and ESPN
+                      // sign-in values linger in the same component instance.
+                      setLeagueId("");
+                      setEspnS2("");
+                      setSwid("");
+                      setShowCookies(false);
+                      setConnectFailed(false);
+                      setSyncFailed(false);
                       toast.success("Back to league-wide numbers");
                     }}
                   >
