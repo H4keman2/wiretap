@@ -50,9 +50,25 @@ export function useBids() {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(KEY);
-      if (raw) setBids(JSON.parse(raw) as PlannedBid[]);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        // Corrupted storage (valid JSON, wrong shape) must not brick the
+        // Bids page — bids.tsx reduces over this array, so a non-array or a
+        // malformed entry would throw at render. Mirror the trade page's
+        // shape check; anything invalid starts empty.
+        const validBids = (v: unknown): v is PlannedBid[] =>
+          Array.isArray(v) &&
+          v.every(
+            (b): b is PlannedBid =>
+              !!b &&
+              typeof b === "object" &&
+              typeof (b as PlannedBid).id === "string" &&
+              typeof (b as PlannedBid).amount === "number",
+          );
+        if (validBids(parsed)) setBids(parsed);
+      }
     } catch {
-      /* ignore */
+      /* corrupted or unavailable storage — start empty */
     }
     setLoaded(true);
   }, []);
