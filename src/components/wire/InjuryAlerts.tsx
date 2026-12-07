@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Activity, AlertTriangle, ArrowRight } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -43,6 +44,18 @@ export function InjuryAlerts({
   live?: boolean;
   checking?: boolean;
 }) {
+  // Re-render every 5s so the "checked … ago" label ticks — freshness
+  // reads Date.now() at render time, and this component otherwise only
+  // re-renders when the parent does (the live cycle is 60s).
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => {
+      // No point re-rendering the freshness label while backgrounded.
+      if (!document.hidden) tick((n) => n + 1);
+    }, 5000);
+    return () => clearInterval(t);
+  }, []);
+
   const note = freshness(updatedAt, checking);
 
   if (alerts.length === 0) {
