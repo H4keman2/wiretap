@@ -9,7 +9,7 @@
  * on the wire longer than its eventual upside deserves.
  */
 
-import type { PlayerStat, RealPosition } from "./ranking";
+import { injuryFactor, type PlayerStat, type RealPosition } from "./ranking";
 import type { RosterEntry } from "./weakness";
 
 export interface HandcuffSuggestion {
@@ -51,8 +51,13 @@ export function findHandcuffs(roster: RosterEntry[], pool: PlayerStat[]): Handcu
     if (!HANDCUFF_POSITIONS.includes(s.position)) continue;
 
     const list = byTeamPos.get(`${s.team}|${s.position}`) ?? [];
+    // Only a backup likely to play is insurance — an Out/IR backup can't
+    // step into the lead role, so skip hurt candidates entirely.
     const next = list.find(
-      (p) => (p.depthOrder ?? 99) === s.depthOrder! + 1 && !rosterIds.has(p.id),
+      (p) =>
+        (p.depthOrder ?? 99) === s.depthOrder! + 1 &&
+        !rosterIds.has(p.id) &&
+        injuryFactor(p.injury) >= 0.75,
     );
     if (!next) continue;
 
