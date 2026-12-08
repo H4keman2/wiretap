@@ -78,7 +78,9 @@ async function build(): Promise<InjuryFeed> {
       // try the previous season key, then give up quietly
     }
   }
-  return { ...EMPTY, fetchedAt: Date.now() };
+  // A failed build carries no freshness claim: fetchedAt stays 0, so the
+  // "checked … ago" label shows nothing instead of restarting at "just now".
+  return { ...EMPTY };
 }
 
 /** Current injury tags, refreshed at most every 45 seconds. */
@@ -87,9 +89,10 @@ export async function getInjuryFeed(): Promise<InjuryFeed> {
   if (!inflight) {
     inflight = build()
       .then((feed) => {
-        // Never let a failed poll wipe a good feed.
+        // Never let a failed poll wipe a good feed — or stamp it fresh.
+        // A failed poll keeps the previous fetchedAt, so the "checked … ago"
+        // label keeps aging instead of restarting at "just now".
         if (feed.byKey.size > 0 || !cache) cache = feed;
-        else cache = { ...cache, fetchedAt: Date.now() };
         return cache;
       })
       .catch(() => cache ?? EMPTY)
