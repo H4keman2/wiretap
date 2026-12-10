@@ -42,15 +42,20 @@ export function LeagueConnect() {
   const [connectFailed, setConnectFailed] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
 
+  // What was actually submitted, captured at submit time: the inputs stay
+  // editable while connecting, so onSuccess reading live form state could
+  // pair edited cookies with the fetched league summary.
+  const submittedRef = useRef<{ espnS2: string; swid: string } | null>(null);
+
   const connect = useMutation({
     mutationFn: connectLeague,
     onSuccess: (summary) => {
       setConnectFailed(false);
-      const nextLeagueId = leagueId.trim() || connection.leagueId;
+      const nextLeagueId = summary.leagueId || connection.leagueId;
       save({
         leagueId: nextLeagueId,
-        espnS2: espnS2.trim() || connection.espnS2,
-        swid: swid.trim() || connection.swid,
+        espnS2: submittedRef.current?.espnS2 || connection.espnS2,
+        swid: submittedRef.current?.swid || connection.swid,
         summary,
         // Team ids are small integers that collide across leagues, so a team
         // picked in the old league must not carry over to a different one —
@@ -263,6 +268,7 @@ export function LeagueConnect() {
           onSubmit={(e) => {
             e.preventDefault();
             if (connect.isPending || !leagueId.trim()) return;
+            submittedRef.current = { espnS2: espnS2.trim(), swid: swid.trim() };
             connect.mutate({
               data: {
                 leagueId: leagueId.trim(),
@@ -349,7 +355,11 @@ export function LeagueConnect() {
           </Step>
 
           <Step n={3} title="Connect and sync" done={false}>
-            <Button type="submit" className="h-9 w-full" disabled={connect.isPending || !leagueId.trim()}>
+            <Button
+              type="submit"
+              className="h-9 w-full"
+              disabled={connect.isPending || !leagueId.trim()}
+            >
               {connect.isPending ? "Reading your league…" : "Connect league"}
             </Button>
             {connectFailed && (
