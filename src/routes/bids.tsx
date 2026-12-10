@@ -274,6 +274,7 @@ function BidsPage() {
           </p>
           <p className="mt-2 text-sm">{best.reason}</p>
           <BidForm
+            key={best.id}
             player={best}
             suggested={suggest(best)}
             existing={savedBid(best.id)}
@@ -557,9 +558,11 @@ function BidForm({
   const [value, setValue] = useState<string>(saved !== null ? String(saved) : "");
   const [touched, setTouched] = useState(false);
   // Saved bids arrive a beat after this form mounts (storage read), so catch up
-  // once they land — unless the user has already started typing.
+  // once they land — unless the user has already started typing. Clearing works
+  // the same way: removing the saved bid must not leave its amount in the field,
+  // or "Plan bid" would silently re-save the bid that was just removed.
   useEffect(() => {
-    if (!touched && saved !== null) setValue(String(saved));
+    if (!touched) setValue(saved !== null ? String(saved) : "");
   }, [saved, touched]);
   /**
    * While the budget outcome is unknown, show an inert placeholder instead of
