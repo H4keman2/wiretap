@@ -42,20 +42,41 @@ function read(): LeagueProfile {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return EMPTY_PROFILE;
-    const stored = {
-      ...EMPTY_PROFILE,
-      ...(JSON.parse(raw) as Partial<LeagueProfile>),
-    } as LeagueProfile;
-    // Self-heal profiles saved before the steppers knew the caps: clamp
-    // each slot so analyzeTeam's server validation can no longer reject it.
-    const config = { ...(stored.config ?? EMPTY_PROFILE.config) };
+    const parsed = JSON.parse(raw) as Partial<LeagueProfile>;
+    // Stored JSON is untrusted (older app versions, manual edits, partial
+    // writes): a non-array roster or bogus format would crash the Analyzer
+    // on every load with no way to recover short of clearing site data.
+    // Validate each field and fall back to defaults per-field.
+    const config = { ...EMPTY_PROFILE.config };
     (Object.keys(LEAGUE_CONFIG_CAPS) as (keyof LeagueConfig)[]).forEach((slot) => {
-      const value = config[slot];
-      if (typeof value === "number") {
-        config[slot] = Math.max(0, Math.min(LEAGUE_CONFIG_CAPS[slot], value));
+      const value = parsed.config?.[slot];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        // Self-heal profiles saved before the steppers knew the caps: clamp
+        // each slot so analyzeTeam's server validation can no longer reject it.
+        config[slot] = Math.max(0, Math.min(LEAGUE_CONFIG_CAPS[slot], Math.round(value)));
       }
     });
-    return { ...stored, config };
+    const positions = ["QB", "RB", "WR", "TE", "DEF", "K"];
+    const roster = Array.isArray(parsed.roster)
+      ? parsed.roster.filter(
+          (r): r is RosterEntry =>
+            !!r &&
+            typeof r.id === "string" &&
+            typeof r.name === "string" &&
+            positions.includes(r.position) &&
+            typeof r.starter === "boolean",
+        )
+      : [];
+    return {
+      name:
+        typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : EMPTY_PROFILE.name,
+      format:
+        parsed.format === "std" || parsed.format === "half" || parsed.format === "ppr"
+          ? parsed.format
+          : EMPTY_PROFILE.format,
+      config,
+      roster,
+    };
   } catch {
     return EMPTY_PROFILE;
   }
@@ -141,7 +162,6 @@ export function usePro() {
     }
   }, []);
 
-
   useEffect(() => {
     let stored: string | null = null;
     let verifiedAt = 0;
@@ -152,7 +172,6 @@ export function usePro() {
       console.warn("wiretap: license storage unavailable", err);
     }
     const fresh = Date.now() - verifiedAt < PRO_CACHE_MS;
-
 
     if (!stored) {
       setLoaded(true);
@@ -186,7 +205,6 @@ export function usePro() {
     setKey(null);
     setIsPro(false);
   }, []);
-
 
   return { isPro, key, activate, deactivate, loaded, checking, error, clearError };
 }
