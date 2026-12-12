@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeftRight, Plus, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { toast } from "sonner";
 
 import { FormatSelector } from "@/components/wire/Controls";
@@ -246,7 +246,7 @@ function SidePicker({
   slotLabel: string;
   players: Pick[];
   exclude: string[];
-  onChange: (p: Pick[]) => void;
+  onChange: Dispatch<SetStateAction<Pick[]>>;
 }) {
   return (
     <div className="space-y-2 rounded-xl border border-border bg-card p-3">
@@ -264,7 +264,14 @@ function SidePicker({
                 toast.info(`Cleared ${players.length} players from the trade.`, {
                   action: {
                     label: "Undo",
-                    onClick: () => onChange(snapshot),
+                    // Merge the cleared players back into whatever is on the
+                    // side now — restoring the snapshot verbatim would wipe
+                    // any players added while the toast was up.
+                    onClick: () =>
+                      onChange((prev) => [
+                        ...snapshot.filter((s) => !prev.some((x) => x.id === s.id)),
+                        ...prev,
+                      ]),
                   },
                 });
               }}
@@ -298,11 +305,19 @@ function SidePicker({
             <button
               type="button"
               onClick={() => {
-                onChange(players.filter((x) => x.id !== p.id));
+                onChange((prev) => prev.filter((x) => x.id !== p.id));
                 toast.info(`Removed ${p.name} from the trade.`, {
                   action: {
                     label: "Undo",
-                    onClick: () => onChange([...players.slice(0, idx), p, ...players.slice(idx)]),
+                    // Re-insert into the current side at the old position
+                    // (clamped) instead of restoring the pre-removal list,
+                    // which would undo any edits made since.
+                    onClick: () =>
+                      onChange((prev) => {
+                        if (prev.some((x) => x.id === p.id)) return prev;
+                        const at = Math.min(idx, prev.length);
+                        return [...prev.slice(0, at), p, ...prev.slice(at)];
+                      }),
                   },
                 });
               }}
@@ -318,7 +333,7 @@ function SidePicker({
       <PlayerSearch
         slotLabel={slotLabel}
         exclude={exclude}
-        onAdd={(p) => onChange([...players, p])}
+        onAdd={(p) => onChange((prev) => (prev.some((x) => x.id === p.id) ? prev : [...prev, p]))}
       />
     </div>
   );
