@@ -75,28 +75,41 @@ export function OwnershipSlider({
   // the home and analyzer pages don't re-run per 5-point tick.
   const [display, setDisplay] = useState(value);
 
-  // Stay in sync when the parent state changes from outside (Widen pool
-  // buttons set parent state directly).
-  useEffect(() => {
-    setDisplay(value);
-  }, [value]);
-
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRef = useRef<number | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+
+  // Stay in sync when the parent state changes from outside (Widen pool
+  // buttons set parent state directly). An outside change also cancels a
+  // pending drag commit — otherwise the debounced value would land ~300ms
+  // later and silently overwrite the widened threshold.
+  useEffect(() => {
+    if (pendingRef.current !== null && pendingRef.current !== value) {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      pendingRef.current = null;
+    }
+    setDisplay(value);
+  }, [value]);
 
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) clearTimeout(timerRef.current);
+      // Flush a drag that never got its debounce window (e.g. the slider
+      // unmounts because a league connected) instead of dropping it.
+      if (pendingRef.current !== null) onChangeRef.current(pendingRef.current);
     };
   }, []);
 
   const handleValueChange = ([v]: number[]) => {
     const next = v ?? 40;
     setDisplay(next);
+    pendingRef.current = next;
     if (timerRef.current !== null) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
+      pendingRef.current = null;
       onChangeRef.current(next);
     }, 300);
   };
