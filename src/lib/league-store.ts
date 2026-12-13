@@ -82,14 +82,30 @@ function read(): LeagueProfile {
   }
 }
 
+const PROFILE_EVENT = "wiretap:league-profile";
+
 /** Reusable league profile so returning users never re-enter settings weekly. */
 export function useLeagueProfile() {
   const [profile, setProfile] = useState<LeagueProfile>(EMPTY_PROFILE);
   const [loaded, setLoaded] = useState(false);
 
+  // Settings mounts this hook twice (the page and LeagueConnect), and the
+  // Analyzer mounts it again: without sync, a connect/sync through one
+  // instance left the others holding the pre-connect profile, and their
+  // next edit spread that stale copy over localStorage — silently
+  // reverting the just-synced roster/format/config. Mirror the watchlist
+  // store: every write broadcasts, every instance re-reads (storage event
+  // covers other tabs).
   useEffect(() => {
-    setProfile(read());
+    const sync = () => setProfile(read());
+    sync();
     setLoaded(true);
+    window.addEventListener(PROFILE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
   const update = useCallback((patch: Partial<LeagueProfile>) => {
@@ -97,6 +113,10 @@ export function useLeagueProfile() {
       const next = { ...prev, ...patch };
       try {
         window.localStorage.setItem(KEY, JSON.stringify(next));
+        // After this update settles, not inside the updater: listeners
+        // setState on sibling instances. Only on a successful write — if
+        // storage threw, re-reading would revert this in-memory change.
+        queueMicrotask(() => window.dispatchEvent(new Event(PROFILE_EVENT)));
       } catch {
         /* storage unavailable */
       }
