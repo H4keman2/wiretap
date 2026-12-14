@@ -70,8 +70,19 @@ export function useWatchlist() {
 
   const clear = useCallback(() => write([]), []);
 
-  /** Writes a previous snapshot as-is, keeping its original order. */
-  const restore = useCallback((snapshot: WatchlistEntry[]) => write(snapshot), []);
+  /**
+   * Undo for Clear-all / Remove-missing: merge the snapshot back into the
+   * current list instead of writing it verbatim. A verbatim restore wiped
+   * any player added while the Undo toast was up (and resurrected the
+   * snapshot's copy over a fresher re-add). Current entries win and keep
+   * their place; snapshot entries still missing return after them in
+   * their original relative order.
+   */
+  const restore = useCallback((snapshot: WatchlistEntry[]) => {
+    const current = read();
+    const present = new Set(current.map((e) => e.id));
+    write([...current, ...snapshot.filter((e) => !present.has(e.id))]);
+  }, []);
 
   return { entries, loaded, has, add, remove, toggle, clear, restore };
 }
