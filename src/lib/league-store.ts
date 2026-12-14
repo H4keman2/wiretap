@@ -37,6 +37,21 @@ export const LEAGUE_CONFIG_CAPS: Record<keyof LeagueConfig, number> = {
   bench: 30,
 };
 
+/** Per-slot config validation shared by the profile and ESPN summary reads. */
+function validateLeagueConfig(raw: unknown): LeagueConfig {
+  const config = { ...EMPTY_PROFILE.config };
+  if (!raw || typeof raw !== "object") return config;
+  (Object.keys(LEAGUE_CONFIG_CAPS) as (keyof LeagueConfig)[]).forEach((slot) => {
+    const value = (raw as Partial<LeagueConfig>)[slot];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      // Self-heal values saved before the steppers knew the caps: clamp
+      // each slot so analyzeTeam's server validation can no longer reject it.
+      config[slot] = Math.max(0, Math.min(LEAGUE_CONFIG_CAPS[slot], Math.round(value)));
+    }
+  });
+  return config;
+}
+
 function read(): LeagueProfile {
   if (typeof window === "undefined") return EMPTY_PROFILE;
   try {
@@ -47,15 +62,7 @@ function read(): LeagueProfile {
     // writes): a non-array roster or bogus format would crash the Analyzer
     // on every load with no way to recover short of clearing site data.
     // Validate each field and fall back to defaults per-field.
-    const config = { ...EMPTY_PROFILE.config };
-    (Object.keys(LEAGUE_CONFIG_CAPS) as (keyof LeagueConfig)[]).forEach((slot) => {
-      const value = parsed.config?.[slot];
-      if (typeof value === "number" && Number.isFinite(value)) {
-        // Self-heal profiles saved before the steppers knew the caps: clamp
-        // each slot so analyzeTeam's server validation can no longer reject it.
-        config[slot] = Math.max(0, Math.min(LEAGUE_CONFIG_CAPS[slot], Math.round(value)));
-      }
-    });
+    const config = validateLeagueConfig(parsed.config);
     const positions = ["QB", "RB", "WR", "TE", "DEF", "K"];
     const roster = Array.isArray(parsed.roster)
       ? parsed.roster.filter(
@@ -256,6 +263,63 @@ export const EMPTY_CONNECTION: EspnConnection = {
   summary: null,
 };
 
+/**
+ * Stored ESPN JSON is untrusted (older app versions, manual edits, partial
+ * writes): spreading it verbatim let a wrong-shape summary (teams not an
+ * array, bogus format, faabBudget a string) crash Settings/home on every
+ * load — `summary.teams.map`, `FORMAT_LABEL[summary.format]`,
+ * `faabBudget.toLocaleString()`. Validate per-field like the league
+ * profile read; a summary missing its essentials drops to null so the
+ * user simply reconnects instead of being bricked.
+ */
+function parseEspnConnection(raw: string): EspnConnection {
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return EMPTY_CONNECTION;
+  const p = parsed as Partial<EspnConnection>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+  let summary: LeagueSummary | null = null;
+  const s = p.summary;
+  if (
+    s &&
+    typeof s === "object" &&
+    typeof s.name === "string" &&
+    s.name.trim() &&
+    (s.format === "std" || s.format === "half" || s.format === "ppr") &&
+    Array.isArray(s.teams)
+  ) {
+    summary = {
+      leagueId: str(s.leagueId),
+      season: num(s.season),
+      name: s.name,
+      size: num(s.size),
+      format: s.format,
+      config: validateLeagueConfig(s.config),
+      teams: s.teams.filter(
+        (t) =>
+          !!t &&
+          typeof t.id === "number" &&
+          Number.isFinite(t.id) &&
+          typeof t.name === "string" &&
+          typeof t.playerCount === "number" &&
+          Number.isFinite(t.playerCount),
+      ),
+      faabBudget:
+        typeof s.faabBudget === "number" && Number.isFinite(s.faabBudget) ? s.faabBudget : null,
+      rosteredCount: num(s.rosteredCount),
+    };
+  }
+
+  return {
+    leagueId: str(p.leagueId),
+    espnS2: str(p.espnS2),
+    swid: str(p.swid),
+    teamId: typeof p.teamId === "number" && Number.isInteger(p.teamId) ? p.teamId : null,
+    summary,
+  };
+}
+
 export function useEspnConnection() {
   const [connection, setConnection] = useState<EspnConnection>(EMPTY_CONNECTION);
   const [loaded, setLoaded] = useState(false);
@@ -264,15 +328,18 @@ export function useEspnConnection() {
     try {
       // ESPN session cookies live in sessionStorage so they die with the tab
       // (defense in depth against XSS exfiltration). Migrate once from the
-      // older localStorage location.
+      // older localStorage location — but only when there is no current
+      // session value: a stale legacy copy must never overwrite it.
       const legacy = window.localStorage.getItem(ESPN_KEY);
-      const raw = window.sessionStorage.getItem(ESPN_KEY) ?? legacy;
+      const raw = window.sessionStorage.getItem(ESPN_KEY);
       if (raw) {
-        setConnection({ ...EMPTY_CONNECTION, ...(JSON.parse(raw) as Partial<EspnConnection>) });
-        if (legacy) {
-          window.sessionStorage.setItem(ESPN_KEY, legacy);
-          window.localStorage.removeItem(ESPN_KEY);
-        }
+        setConnection(parseEspnConnection(raw));
+        if (legacy) window.localStorage.removeItem(ESPN_KEY);
+      } else if (legacy) {
+        const migrated = parseEspnConnection(legacy);
+        setConnection(migrated);
+        window.sessionStorage.setItem(ESPN_KEY, JSON.stringify(migrated));
+        window.localStorage.removeItem(ESPN_KEY);
       }
     } catch {
       /* ignore unreadable storage */
