@@ -686,6 +686,12 @@ function RosterEditor({
       ),
     );
     if (lines.length === 0) return;
+    // The server caps bulk matching at 50 lines; without this guard a
+    // longer paste deterministically fails with a generic "try again".
+    if (lines.length > 50) {
+      toast.error(`That's ${lines.length} names — import at most 50 at a time.`);
+      return;
+    }
 
     setImporting(true);
     try {
@@ -799,7 +805,9 @@ function RosterEditor({
           />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] text-muted-foreground">
-              A trailing position (RB, WR…) helps disambiguate common names.
+              {bulkCount > 50
+                ? `That's ${bulkCount} names — import at most 50 at a time.`
+                : "A trailing position (RB, WR…) helps disambiguate common names."}
             </p>
             <div className="flex shrink-0 gap-2">
               {bulkText && (
@@ -810,7 +818,7 @@ function RosterEditor({
               <Button
                 size="sm"
                 className="h-9"
-                disabled={importing || !bulkText.trim()}
+                disabled={importing || !bulkText.trim() || bulkCount > 50}
                 onClick={handleImport}
               >
                 {importing
