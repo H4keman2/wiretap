@@ -861,6 +861,7 @@ function RosterEditor({
 
                 }}
                 placeholder="Add player by name"
+                maxLength={100}
                 aria-label="Add player by name"
                 role="combobox"
                 aria-autocomplete="list"

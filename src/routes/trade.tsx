@@ -141,6 +141,7 @@ function PlayerSearch({
             if (picked) select(picked);
           }}
           placeholder="Add a player by name…"
+          maxLength={100}
           role="combobox"
           aria-label={`${slotLabel} — add a player`}
           aria-autocomplete="list"
