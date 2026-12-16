@@ -174,7 +174,7 @@ export function LeagueConnect() {
             </div>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" disabled={sync.isPending}>
                   Disconnect
                 </Button>
               </AlertDialogTrigger>
@@ -212,10 +212,13 @@ export function LeagueConnect() {
           </div>
 
           <Step n={3} title="Pick your team and sync it" done={connection.teamId !== null}>
+            {/* Locked while a sync runs: switching team (or disconnecting)
+                mid-flight would let the old team's roster land afterward. */}
             <select
               id="my-team"
               aria-label="Which team is yours?"
               value={connection.teamId ?? ""}
+              disabled={sync.isPending}
               onChange={(e) => {
                 setSyncFailed(false);
                 const nextTeamId = e.target.value === "" ? null : Number(e.target.value);
