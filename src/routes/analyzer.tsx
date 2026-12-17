@@ -476,7 +476,10 @@ function Analyzer() {
               value={override ?? result.targetSlot}
               onChange={(slot) => setOverride(slot === result.targetSlot ? null : slot)}
             />
-            <OwnershipSlider value={maxOwnership} onChange={setMaxOwnership} />
+            {/* Connected leagues rank every free agent (server forces 101),
+                so the threshold slider would be a dead control — hide it,
+                mirroring the home page. */}
+            {!cred && <OwnershipSlider value={maxOwnership} onChange={setMaxOwnership} />}
           </section>
 
           <section className="space-y-4">
