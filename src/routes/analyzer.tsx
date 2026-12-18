@@ -588,9 +588,13 @@ function RosterEditor({
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState("");
   const [importing, setImporting] = useState(false);
-  const bulkCount = Array.from(
+  const bulkLines = Array.from(
     new Set(bulkText.split("\n").map((l) => l.trim()).filter(Boolean)),
-  ).length;
+  );
+  const bulkCount = bulkLines.length;
+  // The server caps each bulk-import line at 500 chars; a pasted paragraph
+  // on one line would otherwise fail the whole import generically.
+  const bulkHasLongLine = bulkLines.some((l) => l.length > 500);
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -693,6 +697,10 @@ function RosterEditor({
     // longer paste deterministically fails with a generic "try again".
     if (lines.length > 50) {
       toast.error(`That's ${lines.length} names — import at most 50 at a time.`);
+      return;
+    }
+    if (lines.some((l) => l.length > 500)) {
+      toast.error("One line is over 500 characters — put one player name per line.");
       return;
     }
 
@@ -810,7 +818,9 @@ function RosterEditor({
             <p className="text-[11px] text-muted-foreground">
               {bulkCount > 50
                 ? `That's ${bulkCount} names — import at most 50 at a time.`
-                : "A trailing position (RB, WR…) helps disambiguate common names."}
+                : bulkHasLongLine
+                  ? "One line is over 500 characters — put one player name per line."
+                  : "A trailing position (RB, WR…) helps disambiguate common names."}
             </p>
             <div className="flex shrink-0 gap-2">
               {bulkText && (
@@ -821,7 +831,7 @@ function RosterEditor({
               <Button
                 size="sm"
                 className="h-9"
-                disabled={importing || !bulkText.trim() || bulkCount > 50}
+                disabled={importing || !bulkText.trim() || bulkCount > 50 || bulkHasLongLine}
                 onClick={handleImport}
               >
                 {importing
