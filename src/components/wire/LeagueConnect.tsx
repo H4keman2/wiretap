@@ -324,6 +324,7 @@ export function LeagueConnect() {
                     setConnectFailed(false);
                   }}
                   placeholder="espn_s2 — AEB..."
+                  maxLength={2000}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="off"
@@ -339,6 +340,7 @@ export function LeagueConnect() {
                     setConnectFailed(false);
                   }}
                   placeholder="SWID — {XXXXXXXX-XXXX-...}"
+                  maxLength={200}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="off"
