@@ -54,6 +54,36 @@ export const Route = createFileRoute("/analyzer")({
 
 const POSITIONS: RealPosition[] = ["QB", "RB", "WR", "TE", "DEF", "K"];
 
+// Undo for a roster-changing action, merged against the CURRENT roster
+// instead of restoring the stale pre-action snapshot verbatim (which wiped
+// any add/remove/starter-toggle made while the toast was up). Players the
+// action added are dropped, players it removed come back in their old
+// order, and interim edits win: interim adds stay, interim removals stay
+// removed, and an interim starter toggle keeps its new value.
+function undoRoster(
+  current: RosterEntry[],
+  before: RosterEntry[],
+  after: RosterEntry[],
+): RosterEntry[] {
+  const currentById = new Map(current.map((r) => [r.id, r]));
+  const afterById = new Map(after.map((r) => [r.id, r]));
+  const beforeIds = new Set(before.map((r) => r.id));
+  const result: RosterEntry[] = [];
+  for (const entry of before) {
+    const cur = currentById.get(entry.id);
+    const aft = afterById.get(entry.id);
+    // Present after the action but gone now: removed in the interim.
+    if (aft && !cur) continue;
+    // Starter flipped in the interim: keep the user's newer choice.
+    result.push(cur && aft && cur.starter !== aft.starter ? cur : entry);
+  }
+  for (const cur of current) {
+    // Added in the interim (in neither snapshot): keep it.
+    if (!afterById.has(cur.id) && !beforeIds.has(cur.id)) result.push(cur);
+  }
+  return result.slice(0, 40);
+}
+
 function Analyzer() {
   const { profile, update, loaded } = useLeagueProfile();
   const { isPro, key, loaded: proLoaded } = usePro();
@@ -65,6 +95,10 @@ function Analyzer() {
   const { enabled: live } = useLiveUpdates();
 
   const roster = profile.roster;
+  // Latest roster for toast Undo handlers, which outlive the render that
+  // created them.
+  const rosterRef = useRef(roster);
+  rosterRef.current = roster;
 
   const addHandcuff = (h: HandcuffSuggestion) => {
     // Same guards as RosterEditor.add: the server rejects rosters over 40.
@@ -143,7 +177,10 @@ function Analyzer() {
           ? `Pulled ${entries.length} players — ${unmatched.length} need a name check.`
           : `Pulled all ${entries.length} players from your league team.`,
         {
-          action: { label: "Undo", onClick: () => update({ roster: before }) },
+          action: {
+            label: "Undo",
+            onClick: () => update({ roster: undoRoster(rosterRef.current, before, entries) }),
+          },
         },
       );
     } catch {
@@ -573,6 +610,8 @@ function RosterEditor({
   suggestedStarterIds?: string[] | undefined;
   onChange: (next: RosterEntry[]) => void;
 }) {
+  const rosterRef = useRef(roster);
+  rosterRef.current = roster;
   const [query, setQuery] = useState("");
   const { key } = usePro();
   // Shared by the search input and the suggestions list so assistive tech can
@@ -758,7 +797,7 @@ function RosterEditor({
         toast.success(`Imported: ${bits.join(", ")}.`, {
           action: {
             label: "Undo",
-            onClick: () => onChange(before),
+            onClick: () => onChange(undoRoster(rosterRef.current, before, working)),
           },
         });
       }
@@ -1022,11 +1061,12 @@ function RosterEditor({
                 if (!suggestedStarterIds) return;
                 const set = new Set(suggestedStarterIds);
                 const snapshot = [...roster];
-                onChange(roster.map((r) => ({ ...r, starter: set.has(r.id) })));
+                const next = roster.map((r) => ({ ...r, starter: set.has(r.id) }));
+                onChange(next);
                 toast.success("Lineup set to your highest-projected legal starters.", {
                   action: {
                     label: "Undo",
-                    onClick: () => onChange(snapshot),
+                    onClick: () => onChange(undoRoster(rosterRef.current, snapshot, next)),
                   },
                 });
               }}
@@ -1044,7 +1084,7 @@ function RosterEditor({
 
       {roster.length > 0 && (
         <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {roster.map((r, idx) => {
+          {roster.map((r) => {
             // Typed-and-Add-button entries get a synthetic `manual-*` id
             // instead of a real player id from search, so the scoring engine
             // can't find their actual stats and silently substitutes a
@@ -1093,11 +1133,13 @@ function RosterEditor({
                   type="button"
                   aria-label={`Remove ${r.name}`}
                   onClick={() => {
-                    onChange(roster.filter((x) => x.id !== r.id));
+                    const before = roster;
+                    const next = roster.filter((x) => x.id !== r.id);
+                    onChange(next);
                     toast.info(`Removed ${r.name} from your roster.`, {
                       action: {
                         label: "Undo",
-                        onClick: () => onChange([...roster.slice(0, idx), r, ...roster.slice(idx)]),
+                        onClick: () => onChange(undoRoster(rosterRef.current, before, next)),
                       },
                     });
                   }}
