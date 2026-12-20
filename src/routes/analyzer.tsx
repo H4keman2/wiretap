@@ -746,8 +746,11 @@ function RosterEditor({
     setImporting(true);
     try {
       const results = await matchRosterPlayers({ data: { lines } });
-      const before = roster;
-      let working = roster;
+      // Merge onto the roster as it stands now, not the snapshot from when
+      // Import was tapped: the editor stays live while matching runs, and
+      // building from the stale closure would wipe interim adds/removals.
+      const before = rosterRef.current;
+      let working = before;
       let added = 0;
       let unmatched = 0;
       const unmatchedNames: string[] = [];
@@ -849,6 +852,7 @@ function RosterEditor({
           <Textarea
             aria-label="Roster names, one per line"
             value={bulkText}
+            disabled={importing}
             onChange={(e) => setBulkText(e.target.value)}
             placeholder={"One player per line, e.g.\nBo Nix\nKenneth Walker RB\nAmon-Ra St. Brown"}
             className="min-h-28 text-sm"
@@ -863,7 +867,13 @@ function RosterEditor({
             </p>
             <div className="flex shrink-0 gap-2">
               {bulkText && (
-                <Button size="sm" variant="ghost" className="h-9" onClick={() => setBulkText("")}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-9"
+                  disabled={importing}
+                  onClick={() => setBulkText("")}
+                >
                   Clear
                 </Button>
               )}
