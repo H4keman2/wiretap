@@ -84,6 +84,33 @@ function undoRoster(
   return result.slice(0, 40);
 }
 
+// A league pull replaces the roster, but the editor stays live while it
+// runs: edits made in flight must survive the landing. Interim adds are
+// kept after the pulled players, interim removals stay removed even if
+// ESPN still lists them, and an interim starter toggle wins.
+function mergePulledRoster(
+  current: RosterEntry[],
+  atStart: RosterEntry[],
+  pulled: RosterEntry[],
+): RosterEntry[] {
+  const currentById = new Map(current.map((r) => [r.id, r]));
+  const atStartById = new Map(atStart.map((r) => [r.id, r]));
+  const pulledIds = new Set(pulled.map((r) => r.id));
+  const result: RosterEntry[] = [];
+  for (const entry of pulled) {
+    const start = atStartById.get(entry.id);
+    const cur = currentById.get(entry.id);
+    if (start && !cur) continue;
+    result.push(
+      start && cur && cur.starter !== start.starter ? { ...entry, starter: cur.starter } : entry,
+    );
+  }
+  for (const cur of current) {
+    if (!atStartById.has(cur.id) && !pulledIds.has(cur.id)) result.push(cur);
+  }
+  return result.slice(0, 40);
+}
+
 function Analyzer() {
   const { profile, update, loaded } = useLeagueProfile();
   const { isPro, key, loaded: proLoaded } = usePro();
@@ -161,6 +188,7 @@ function Analyzer() {
 
   const pullLeagueRoster = async () => {
     if (!cred || connection.teamId === null) return;
+    const atStart = rosterRef.current;
     setPulling(true);
     try {
       const { entries, unmatched } = await importLeagueRoster({
@@ -170,8 +198,9 @@ function Analyzer() {
         toast.info("That team has no players on ESPN right now — your roster is unchanged.");
         return;
       }
-      const before = roster;
-      update({ roster: entries });
+      const before = rosterRef.current;
+      const merged = mergePulledRoster(before, atStart, entries);
+      update({ roster: merged });
       toast.success(
         unmatched.length > 0
           ? `Pulled ${entries.length} players — ${unmatched.length} need a name check.`
@@ -179,7 +208,7 @@ function Analyzer() {
         {
           action: {
             label: "Undo",
-            onClick: () => update({ roster: undoRoster(rosterRef.current, before, entries) }),
+            onClick: () => update({ roster: undoRoster(rosterRef.current, before, merged) }),
           },
         },
       );
