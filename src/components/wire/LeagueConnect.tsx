@@ -20,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { connectLeague, importLeagueRoster } from "@/lib/league.functions";
 import { useEspnConnection, useLeagueProfile, usePro } from "@/lib/league-store";
+import { mergePulledRoster, undoRoster } from "@/lib/roster-merge";
 import { FORMAT_LABEL } from "@/lib/ranking";
 import { cn } from "@/lib/utils";
 
@@ -73,22 +74,39 @@ export function LeagueConnect() {
     },
   });
 
+  // Latest roster for the sync landing and its Undo toast, which outlive
+  // the render that created them (the roster can be edited in the
+  // Analyzer, or another tab, while either is pending).
+  const rosterRef = useRef(profile.roster);
+  rosterRef.current = profile.roster;
+  const syncAtStartRef = useRef(profile.roster);
+
   const sync = useMutation({
     mutationFn: importLeagueRoster,
+    onMutate: () => {
+      syncAtStartRef.current = rosterRef.current;
+    },
     onSuccess: ({ entries, unmatched }) => {
       setSyncFailed(false);
       if (entries.length === 0) {
         toast.info("That team has no players on ESPN right now — your roster is unchanged.");
         return;
       }
-      const before = profile.roster;
-      update({ roster: entries });
+      // Merge instead of replacing verbatim, mirroring the Analyzer pull:
+      // edits made while the sync ran survive, and Undo merges against
+      // the live roster instead of restoring a stale snapshot over them.
+      const before = rosterRef.current;
+      const merged = mergePulledRoster(before, syncAtStartRef.current, entries);
+      update({ roster: merged });
       toast.success(
         unmatched.length
           ? `Synced ${entries.length} players — ${unmatched.length} need a manual check`
           : `Synced ${entries.length} players from your team`,
         {
-          action: { label: "Undo", onClick: () => update({ roster: before }) },
+          action: {
+            label: "Undo",
+            onClick: () => update({ roster: undoRoster(rosterRef.current, before, merged) }),
+          },
         },
       );
     },
