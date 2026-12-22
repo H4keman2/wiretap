@@ -41,6 +41,42 @@ export interface PlannedBid {
 }
 
 const KEY = "wiretap.bids.v1";
+const EVENT = "wiretap:bids";
+
+function read(): PlannedBid[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    // Corrupted storage (valid JSON, wrong shape) must not brick the
+    // Bids page — bids.tsx reduces over this array, so a non-array or a
+    // malformed entry would throw at render. Mirror the trade page's
+    // shape check; anything invalid starts empty.
+    const validBids = (v: unknown): v is PlannedBid[] =>
+      Array.isArray(v) &&
+      v.every(
+        (b): b is PlannedBid =>
+          !!b &&
+          typeof b === "object" &&
+          typeof (b as PlannedBid).id === "string" &&
+          typeof (b as PlannedBid).amount === "number",
+      );
+    return validBids(parsed) ? parsed : [];
+  } catch {
+    /* corrupted or unavailable storage — start empty */
+    return [];
+  }
+}
+
+function write(bids: PlannedBid[]) {
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(bids));
+  } catch {
+    /* storage unavailable */
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
 
 /** Bids you plan to enter in ESPN, saved on this device only. */
 export function useBids() {
@@ -48,71 +84,29 @@ export function useBids() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(KEY);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        // Corrupted storage (valid JSON, wrong shape) must not brick the
-        // Bids page — bids.tsx reduces over this array, so a non-array or a
-        // malformed entry would throw at render. Mirror the trade page's
-        // shape check; anything invalid starts empty.
-        const validBids = (v: unknown): v is PlannedBid[] =>
-          Array.isArray(v) &&
-          v.every(
-            (b): b is PlannedBid =>
-              !!b &&
-              typeof b === "object" &&
-              typeof (b as PlannedBid).id === "string" &&
-              typeof (b as PlannedBid).amount === "number",
-          );
-        if (validBids(parsed)) setBids(parsed);
-      }
-    } catch {
-      /* corrupted or unavailable storage — start empty */
-    }
+    const sync = () => setBids(read());
+    sync();
     setLoaded(true);
+    window.addEventListener(EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
 
-  const persist = useCallback((next: PlannedBid[]) => {
-    setBids(next);
-    try {
-      window.localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      /* ignore */
-    }
+  // Mutations re-read storage instead of building on this instance's state:
+  // a second tab (or instance) may have saved bids since this one mounted,
+  // and writing from the stale list wiped those bids from storage.
+  const upsert = useCallback((bid: PlannedBid) => {
+    write([bid, ...read().filter((b) => b.id !== bid.id)]);
   }, []);
 
-  const upsert = useCallback(
-    (bid: PlannedBid) => {
-      setBids((prev) => {
-        const next = [bid, ...prev.filter((b) => b.id !== bid.id)];
-        try {
-          window.localStorage.setItem(KEY, JSON.stringify(next));
-        } catch {
-          /* ignore */
-        }
-        return next;
-      });
-    },
-    [],
-  );
+  const remove = useCallback((id: string) => {
+    write(read().filter((b) => b.id !== id));
+  }, []);
 
-  const remove = useCallback(
-    (id: string) => {
-      setBids((prev) => {
-        const next = prev.filter((b) => b.id !== id);
-        try {
-          window.localStorage.setItem(KEY, JSON.stringify(next));
-        } catch {
-          /* ignore */
-        }
-        return next;
-      });
-    },
-    [],
-  );
-
-  const clear = useCallback(() => persist([]), [persist]);
+  const clear = useCallback(() => write([]), []);
 
   return { bids, loaded, upsert, remove, clear };
 }
