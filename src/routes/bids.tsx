@@ -624,6 +624,7 @@ function BidForm({
           <Input
             aria-label={`Bid amount in dollars on ${player.name}`}
             inputMode="numeric"
+            maxLength={9}
             className="pl-6"
             placeholder={String(saved ?? suggested)}
             value={value}

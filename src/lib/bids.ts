@@ -51,18 +51,19 @@ function read(): PlannedBid[] {
     const parsed: unknown = JSON.parse(raw);
     // Corrupted storage (valid JSON, wrong shape) must not brick the
     // Bids page — bids.tsx reduces over this array, so a non-array or a
-    // malformed entry would throw at render. Mirror the trade page's
-    // shape check; anything invalid starts empty.
-    const validBids = (v: unknown): v is PlannedBid[] =>
-      Array.isArray(v) &&
-      v.every(
-        (b): b is PlannedBid =>
-          !!b &&
-          typeof b === "object" &&
-          typeof (b as PlannedBid).id === "string" &&
-          typeof (b as PlannedBid).amount === "number",
-      );
-    return validBids(parsed) ? parsed : [];
+    // malformed entry would throw at render. Drop malformed entries
+    // individually: one bad entry (e.g. an amount that serialized as
+    // null) must not take every other saved bid down with it.
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (b): b is PlannedBid =>
+        !!b &&
+        typeof b === "object" &&
+        typeof (b as PlannedBid).id === "string" &&
+        Number.isFinite((b as PlannedBid).amount) &&
+        (b as PlannedBid).amount >= 0 &&
+        (b as PlannedBid).amount <= 999_999_999,
+    );
   } catch {
     /* corrupted or unavailable storage — start empty */
     return [];
