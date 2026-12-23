@@ -18,6 +18,10 @@ const LICENSE_KEY = "wiretap.license.v1";
 const PRO_CACHE_MS = 1000 * 60 * 60 * 12;
 const PRO_CACHE_KEY = "wiretap.license.verified-at.v1";
 
+/** League-name ceiling: an unbounded paste bloats the stored profile until
+ * localStorage quota makes every profile save fail silently. */
+export const LEAGUE_NAME_MAX = 80;
+
 export const EMPTY_PROFILE: LeagueProfile = {
   name: "My League",
   format: "ppr",
@@ -76,7 +80,9 @@ function read(): LeagueProfile {
       : [];
     return {
       name:
-        typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : EMPTY_PROFILE.name,
+        typeof parsed.name === "string" && parsed.name.trim()
+          ? parsed.name.slice(0, LEAGUE_NAME_MAX)
+          : EMPTY_PROFILE.name,
       format:
         parsed.format === "std" || parsed.format === "half" || parsed.format === "ppr"
           ? parsed.format
@@ -117,7 +123,11 @@ export function useLeagueProfile() {
 
   const update = useCallback((patch: Partial<LeagueProfile>) => {
     setProfile((prev) => {
-      const next = { ...prev, ...patch };
+      const next = {
+        ...prev,
+        ...patch,
+        ...(typeof patch.name === "string" ? { name: patch.name.slice(0, LEAGUE_NAME_MAX) } : null),
+      };
       try {
         window.localStorage.setItem(KEY, JSON.stringify(next));
         // After this update settles, not inside the updater: listeners

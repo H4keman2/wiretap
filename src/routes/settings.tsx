@@ -21,7 +21,7 @@ import { LeagueConnect } from "@/components/wire/LeagueConnect";
 import { Page, SectionLabel } from "@/components/wire/Shell";
 
 import { SosDebugPanel } from "@/components/wire/SosDebugPanel";
-import { LEAGUE_CONFIG_CAPS, useLeagueProfile, usePro } from "@/lib/league-store";
+import { LEAGUE_CONFIG_CAPS, LEAGUE_NAME_MAX, useLeagueProfile, usePro } from "@/lib/league-store";
 import { useLiveUpdates } from "@/lib/live-updates-store";
 import type { SlotPosition } from "@/lib/ranking";
 import { cn } from "@/lib/utils";
@@ -127,6 +127,7 @@ function SettingsPage() {
           </label>
           <Input
             id="league-name"
+            maxLength={LEAGUE_NAME_MAX}
             value={profile.name}
             onChange={(e) => update({ name: e.target.value })}
             onBlur={() => update({ name: profile.name.trim() })}
