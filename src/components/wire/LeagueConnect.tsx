@@ -128,9 +128,12 @@ export function LeagueConnect() {
       const id = params.get("leagueId") ?? "";
       const s2 = params.get("s2") ?? "";
       const sw = params.get("swid") ?? "";
-      if (id) setLeagueId(id.replace(/[^\d]/g, ""));
-      if (s2) setEspnS2(s2);
-      if (sw) setSwid(sw);
+      // Slice to the server caps (validation.ts): values set here bypass
+      // the inputs' maxLength, so an oversized bookmarklet payload would
+      // fail connect with a generic error instead of just working.
+      if (id) setLeagueId(id.replace(/[^\d]/g, "").slice(0, 64));
+      if (s2) setEspnS2(s2.slice(0, 2000));
+      if (sw) setSwid(sw.slice(0, 200));
       setShowCookies(true);
       toast.success(
         s2 && sw
@@ -171,7 +174,7 @@ export function LeagueConnect() {
   /** ESPN league URLs carry the id as ?leagueId=123456 — accept a full paste. */
   const handleLeagueInput = (raw: string) => {
     const fromUrl = raw.match(/leagueId=(\d+)/i)?.[1];
-    setLeagueId(fromUrl ?? raw.replace(/[^\d]/g, ""));
+    setLeagueId((fromUrl ?? raw.replace(/[^\d]/g, "")).slice(0, 64));
     setConnectFailed(false);
   };
 
