@@ -349,9 +349,10 @@ function TradePage() {
   // that didn't, so a half-built comparison vanished on navigation.
   const [sidesLoaded, setSidesLoaded] = useState(false);
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(TRADE_KEY);
-      if (raw) {
+    const readSides = () => {
+      try {
+        const raw = window.localStorage.getItem(TRADE_KEY);
+        if (!raw) return;
         const parsed = JSON.parse(raw) as { a?: unknown; b?: unknown };
         const validPicks = (v: unknown): v is Pick[] =>
           Array.isArray(v) &&
@@ -364,11 +365,19 @@ function TradePage() {
           );
         if (validPicks(parsed.a)) setA(parsed.a);
         if (validPicks(parsed.b)) setB(parsed.b);
+      } catch {
+        /* corrupted or unavailable storage — start empty */
       }
-    } catch {
-      /* corrupted or unavailable storage — start empty */
-    }
+    };
+    readSides();
     setSidesLoaded(true);
+    // Another tab editing the trade must not be wiped by this tab's next
+    // write from stale state — adopt its sides when storage changes.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === TRADE_KEY) readSides();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
   useEffect(() => {
     if (!sidesLoaded) return;
