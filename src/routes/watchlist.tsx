@@ -88,7 +88,18 @@ function WatchlistPage() {
 
   const { data, isPending, isError, isFetching, refetch } = useQuery({
     queryKey: ["watchlist", format, ids.join(",")],
-    queryFn: () => getWatchlistPlayers({ data: { ids, format } }),
+    // The server caps one request at 500 ids (watchlistInput); a watchlist
+    // past that used to fail validation and load nothing at all. Fetch in
+    // 500-id chunks and concatenate — each chunk returns in saved order,
+    // so the merged list does too.
+    queryFn: async () => {
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 500) chunks.push(ids.slice(i, i + 500));
+      const pages = await Promise.all(
+        chunks.map((chunk) => getWatchlistPlayers({ data: { ids: chunk, format } })),
+      );
+      return pages.flat();
+    },
     enabled: loaded && ids.length > 0 && formatReady,
     staleTime: 1000 * 60 * 10,
   });
@@ -302,7 +313,9 @@ function WatchlistPage() {
 
         {entries.length > 0 && isPending && (
           <div className="space-y-3">
-            <span className="sr-only" role="status">Loading your watchlist…</span>
+            <span className="sr-only" role="status">
+              Loading your watchlist…
+            </span>
             {entries.slice(0, 3).map((e) => (
               <Skeleton key={e.id} className="h-28 rounded-xl" aria-hidden="true" />
             ))}
@@ -375,7 +388,6 @@ function WatchlistPage() {
             </button>
           </div>
         )}
-
 
         {(data?.length ?? 0) > 0 && visible.length === 0 && (
           <div className="rounded-xl border border-border bg-card p-4">
