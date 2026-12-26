@@ -17,7 +17,24 @@ function read(): WatchlistEntry[] {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as WatchlistEntry[];
-    return Array.isArray(parsed) ? parsed.filter((e) => e && typeof e.id === "string") : [];
+    if (!Array.isArray(parsed)) return [];
+    // Storage is untrusted (older app versions, partial writes, manual
+    // edits): one entry with an empty or >100-char id fails the server's
+    // watchlistInput validation for its whole 500-id chunk, so up to 500
+    // legit saved players would fail to load with a Try-again that can
+    // never succeed. Drop malformed entries individually, dedupe by id
+    // (first wins), and normalize a non-finite addedAt so the Saved sort
+    // comparator never returns NaN. Entries with a valid id are kept even
+    // if name/position are missing — nothing renders those from storage.
+    const seen = new Set<string>();
+    const entries: WatchlistEntry[] = [];
+    for (const e of parsed) {
+      if (!e || typeof e.id !== "string" || e.id.length === 0 || e.id.length > 100) continue;
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      entries.push({ ...e, addedAt: Number.isFinite(e.addedAt) ? e.addedAt : 0 });
+    }
+    return entries;
   } catch {
     return [];
   }
