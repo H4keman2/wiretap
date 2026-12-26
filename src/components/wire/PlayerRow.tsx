@@ -38,20 +38,15 @@ export function PlayerRow({
 
   return (
     <>
+      {/* Not a button itself: the Watch star and chevron inside are real
+          buttons, and nesting them in a role="button" article made screen
+          readers announce one giant button swallowing both controls. The
+          chevron ("View … details") is the keyboard path; the article click
+          stays as a mouse/touch convenience. */}
       <article
-        role="button"
-        tabIndex={0}
-        aria-label={`Open ${player.name} details`}
         onClick={() => setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
         className={cn(
-          "cursor-pointer rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "cursor-pointer rounded-xl border bg-card shadow-sm transition-shadow hover:shadow-md",
           isNew && "ring-2 ring-action",
         )}
         style={{
