@@ -55,15 +55,34 @@ function read(): PlannedBid[] {
     // individually: one bad entry (e.g. an amount that serialized as
     // null) must not take every other saved bid down with it.
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (b): b is PlannedBid =>
-        !!b &&
-        typeof b === "object" &&
-        typeof (b as PlannedBid).id === "string" &&
-        Number.isFinite((b as PlannedBid).amount) &&
-        (b as PlannedBid).amount >= 0 &&
-        (b as PlannedBid).amount <= 999_999_999,
-    );
+    // Name/position are rendered verbatim (and in the copy-for-ESPN text),
+    // so an entry missing them showed up as "undefined (undefined · FA)"
+    // instead of being dropped like other malformed entries. Duplicate
+    // ids would also collide as React keys; first one wins, matching
+    // upsert's newest-first order.
+    const seen = new Set<string>();
+    return parsed
+      .filter(
+        (b): b is PlannedBid =>
+          !!b &&
+          typeof b === "object" &&
+          typeof (b as PlannedBid).id === "string" &&
+          (b as PlannedBid).id.length > 0 &&
+          typeof (b as PlannedBid).name === "string" &&
+          (b as PlannedBid).name.length > 0 &&
+          typeof (b as PlannedBid).position === "string" &&
+          (b as PlannedBid).position.length > 0 &&
+          Number.isFinite((b as PlannedBid).amount) &&
+          (b as PlannedBid).amount >= 0 &&
+          (b as PlannedBid).amount <= 999_999_999,
+      )
+      .filter((b) => (seen.has(b.id) ? false : (seen.add(b.id), true)))
+      .map((b) => ({
+        ...b,
+        team: typeof b.team === "string" ? b.team : null,
+        suggested: Number.isFinite(b.suggested) ? b.suggested : b.amount,
+        at: Number.isFinite(b.at) ? b.at : 0,
+      }));
   } catch {
     /* corrupted or unavailable storage — start empty */
     return [];
