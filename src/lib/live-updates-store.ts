@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
  */
 
 const KEY = "wiretap.live-updates.v1";
+const EVENT = "wiretap:live-updates";
 
 function read(): boolean {
   if (typeof window === "undefined") return true;
@@ -26,8 +27,21 @@ export function useLiveUpdates() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    setEnabledState(read());
+    const sync = () => setEnabledState(read());
+    sync();
     setLoaded(true);
+    // Turning live updates off in another tab (or another hook instance
+    // in this tab) must stop this tab's polling too, not just future
+    // visits — otherwise the Settings toggle lies about what's running.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEY || e.key === null) sync();
+    };
+    window.addEventListener(EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const setEnabled = useCallback((next: boolean) => {
@@ -37,6 +51,7 @@ export function useLiveUpdates() {
     } catch {
       /* storage unavailable */
     }
+    window.dispatchEvent(new Event(EVENT));
   }, []);
 
   return { enabled, setEnabled, loaded };

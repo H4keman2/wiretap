@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 export type Theme = "light" | "dark";
 
 const KEY = "wiretap.theme.v1";
+const EVENT = "wiretap:theme";
 
 function apply(theme: Theme) {
   document.documentElement.classList.toggle("dark", theme === "dark");
@@ -32,10 +33,24 @@ export function useTheme() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const initial = read();
-    setThemeState(initial);
-    apply(initial);
+    const sync = () => {
+      const current = read();
+      setThemeState(current);
+      apply(current);
+    };
+    sync();
     setLoaded(true);
+    // A theme change in another tab (or another hook instance in this
+    // tab) must not leave this tab on the old theme with a stale toggle.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEY || e.key === null) sync();
+    };
+    window.addEventListener(EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const setTheme = useCallback((next: Theme) => {
@@ -46,6 +61,7 @@ export function useTheme() {
     } catch {
       /* storage unavailable */
     }
+    window.dispatchEvent(new Event(EVENT));
   }, []);
 
   return { theme, setTheme, loaded };
