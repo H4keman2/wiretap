@@ -352,19 +352,48 @@ function TradePage() {
     const readSides = () => {
       try {
         const raw = window.localStorage.getItem(TRADE_KEY);
-        if (!raw) return;
+        if (!raw) {
+          // Key removed (or storage cleared) in another tab — adopt the
+          // empty trade instead of resurrecting this tab's stale sides
+          // on its next write.
+          setA([]);
+          setB([]);
+          return;
+        }
         const parsed = JSON.parse(raw) as { a?: unknown; b?: unknown };
-        const validPicks = (v: unknown): v is Pick[] =>
-          Array.isArray(v) &&
-          v.every(
-            (p): p is Pick =>
-              !!p &&
-              typeof p === "object" &&
-              typeof (p as Pick).id === "string" &&
-              typeof (p as Pick).name === "string",
-          );
-        if (validPicks(parsed.a)) setA(parsed.a);
-        if (validPicks(parsed.b)) setB(parsed.b);
+        // Storage is untrusted (older app versions, partial writes,
+        // manual edits): the old all-or-nothing check let one malformed
+        // entry wipe a whole side, while an empty or >100-char id passed
+        // through and failed the server's watchlistInput validation for
+        // the entire trade, and duplicates collided React keys and
+        // double-counted in the analysis. Drop malformed entries
+        // individually, dedupe across both sides (first side wins), cap
+        // at the server's 500-id limit, and normalize team/position so
+        // rows never render "undefined".
+        const seen = new Set<string>();
+        const sanitize = (v: unknown): Pick[] => {
+          if (!Array.isArray(v)) return [];
+          const picks: Pick[] = [];
+          for (const p of v) {
+            if (seen.size >= 500) break;
+            if (!p || typeof p !== "object") continue;
+            const { id, name, team, position } = p as Partial<Pick>;
+            if (typeof id !== "string" || id.length === 0 || id.length > 100) continue;
+            if (typeof name !== "string" || name.trim().length === 0) continue;
+            if (typeof position !== "string" || position.trim().length === 0) continue;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            picks.push({
+              id,
+              name,
+              team: typeof team === "string" && team.length > 0 ? team : null,
+              position,
+            });
+          }
+          return picks;
+        };
+        setA(sanitize(parsed?.a));
+        setB(sanitize(parsed?.b));
       } catch {
         /* corrupted or unavailable storage — start empty */
       }
@@ -374,7 +403,7 @@ function TradePage() {
     // Another tab editing the trade must not be wiped by this tab's next
     // write from stale state — adopt its sides when storage changes.
     const onStorage = (e: StorageEvent) => {
-      if (e.key === TRADE_KEY) readSides();
+      if (e.key === TRADE_KEY || e.key === null) readSides();
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
