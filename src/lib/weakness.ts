@@ -87,10 +87,23 @@ export function analyzeRoster(
       slot === "FLEX" ? FLEX_POSITIONS : [SLOT_TO_REAL[slot as Exclude<SlotPosition, "FLEX">]];
 
     const pool = roster.filter((e) => eligible.includes(e.position));
-    const starters = pool
-      .filter((e) => e.starter)
-      .sort((a, b) => points(b) - points(a))
-      .slice(0, required);
+    // FLEX starters are the flagged starters left over after each eligible
+    // position's direct slots are filled — pooling every RB/WR/TE starter
+    // would score FLEX off the RB1/WR1 and mask an empty FLEX entirely.
+    const starters =
+      slot === "FLEX"
+        ? FLEX_POSITIONS.flatMap((pos) =>
+            pool
+              .filter((e) => e.starter && e.position === pos)
+              .sort((a, b) => points(b) - points(a))
+              .slice(config[pos as Exclude<SlotPosition, "FLEX">]),
+          )
+            .sort((a, b) => points(b) - points(a))
+            .slice(0, required)
+        : pool
+            .filter((e) => e.starter)
+            .sort((a, b) => points(b) - points(a))
+            .slice(0, required);
     const bench = pool.filter((e) => !e.starter);
 
     const starterPoints = starters.reduce((sum, e) => sum + points(e), 0);
