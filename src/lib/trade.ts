@@ -224,7 +224,7 @@ export function analyzeTrade(
           ? `${winner.label} is the better side`
           : `${winner.label} by a nose`;
     const reasons: string[] = [];
-    if (Math.abs(winner.projection - loser.projection) > 0.4)
+    if (winner.projection - loser.projection > 0.4)
       reasons.push(
         `${(winner.projection - loser.projection).toFixed(1)} more projected points a week`,
       );
