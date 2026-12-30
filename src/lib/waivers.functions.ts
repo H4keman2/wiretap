@@ -336,6 +336,10 @@ export const analyzeTeam = createServerFn({ method: "POST" })
     const wire = data.league?.leagueId
       ? await applyLeagueAvailability(available, data.league)
       : available;
+    // Handcuffs are computed from the full pool (starter lookup needs it),
+    // but a backup already rostered in the connected league isn't pickable.
+    const wireIds = new Set(wire.map((p) => p.id));
+    const availableHandcuffs = handcuffs.filter((h) => wireIds.has(h.handcuff.id));
     const recommendations = rankWaiverPool(wire, {
       format: data.format,
       slot: targetSlot,
@@ -357,7 +361,7 @@ export const analyzeTeam = createServerFn({ method: "POST" })
       recommendations,
       rosterPoints,
       suggestedStarterIds,
-      handcuffs,
+      handcuffs: availableHandcuffs,
       injuryAlerts,
       injuryUpdatedAt,
     };
