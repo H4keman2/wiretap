@@ -73,28 +73,38 @@ export interface RankedPlayer extends PlayerStat {
 const RECEPTION_VALUE: Record<ScoringFormat, number> = { std: 0, half: 0.5, ppr: 1 };
 
 /**
- * How much of a player's normal weekly output to expect given a Sleeper
- * injury tag. These are Sleeper's own vocabulary (Questionable/Doubtful/Out/
- * IR/PUP/Suspended/NA, occasionally others). A flat 30% haircut for every
- * tag treated "Out" and "Questionable" as equally risky, which understated
- * genuinely healthy-ish questionable players and overstated hurt ones who
- * are effectively droppable that week.
+ * How much of a player's normal weekly output to expect given an injury
+ * tag. Sleeper's vocabulary is TitleCase (Questionable/Doubtful/Out/IR/
+ * PUP/Suspended/NA), but ESPN tags arrive raw and uppercase (OUT,
+ * INJURY_RESERVE, SUSPENSION…) and the live overlay overwrites Sleeper's
+ * tags with them — an exact-case lookup missed every ESPN tag and fell
+ * back to 0.75, so an OUT starter was barely discounted and counted as a
+ * playable substitute. Keys are normalized uppercase with ESPN aliases.
+ * A flat 30% haircut for every tag treated "Out" and "Questionable" as
+ * equally risky, which understated genuinely healthy-ish questionable
+ * players and overstated hurt ones who are effectively droppable.
  */
 const INJURY_MULTIPLIER: Record<string, number> = {
-  Questionable: 0.88,
-  Doubtful: 0.45,
-  Out: 0.15,
+  QUESTIONABLE: 0.88,
+  DOUBTFUL: 0.45,
+  OUT: 0.15,
   IR: 0.05,
+  INJURY_RESERVE: 0.05,
   PUP: 0.05,
   NA: 0.15,
-  Suspended: 0.05,
+  SUSPENDED: 0.05,
+  SUSPENSION: 0.05,
   COV: 0.4,
 };
 
 /** Expected fraction of normal output this week given an injury tag (1 = fully healthy). */
 export function injuryFactor(injury: string | null | undefined): number {
   if (!injury) return 1;
-  return INJURY_MULTIPLIER[injury] ?? 0.75;
+  const key = injury
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+  return INJURY_MULTIPLIER[key] ?? 0.75;
 }
 
 /** Rough weekly receptions expected at a given positional rank. */
@@ -238,7 +248,6 @@ function buildReason(p: PlayerStat, format: ScoringFormat, projection: number): 
   if (bits.length === 0)
     return `${lead}. Straight depth add with startable upside if the room thins out.`;
   return `${lead} — ${bits.slice(0, 2).join(", and ")}.`;
-
 }
 
 /** Score a single player 0-10 by projection, trend, opportunity, and format fit. */
