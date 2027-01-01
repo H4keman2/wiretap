@@ -346,10 +346,13 @@ export const analyzeTeam = createServerFn({ method: "POST" })
       maxOwnership: data.league?.leagueId ? 101 : data.maxOwnership,
     }).map((p) => ({ ...p, handcuffOf: handcuffOfById.get(p.id) ?? null }));
 
+    // Wire substitutes must respect connected-league availability, like
+    // recommendations and handcuffs — a player rostered in your league
+    // isn't pickable even if nationally unowned.
     const injuryAlerts = findInjuredStarters(
       data.roster,
       stats,
-      pool,
+      wire,
       data.config,
       data.format,
       Math.max(data.maxOwnership, 60),

@@ -79,10 +79,7 @@ function eligible(candidate: RealPosition, slot: OccupiedSlot): boolean {
  * requirement spill into FLEX, in roster order. Everyone else fills their
  * own direct slot.
  */
-function starterSlots(
-  roster: RosterEntry[],
-  config: LeagueConfig,
-): Map<string, OccupiedSlot> {
+function starterSlots(roster: RosterEntry[], config: LeagueConfig): Map<string, OccupiedSlot> {
   const slots = new Map<string, OccupiedSlot>();
   const directUsed: Partial<Record<RealPosition, number>> = {};
   let flexUsed = 0;
@@ -109,18 +106,16 @@ function starterSlots(
   return slots;
 }
 
-function toOption(
-  p: PlayerStat,
-  format: ScoringFormat,
-  source: SubOption["source"],
-): SubOption {
+function toOption(p: PlayerStat, format: ScoringFormat, source: SubOption["source"]): SubOption {
   return {
     id: p.id,
     name: p.name,
     team: p.team,
     position: p.position,
     projection: Math.round(projectPoints(p, format) * 10) / 10,
-    ownership: Math.round(p.ownership),
+    // League-filtered wire entries carry ownership 0 (free in your league);
+    // show the national number, which is the meaningful interest signal.
+    ownership: Math.round(p.nationalOwnership ?? p.ownership),
     injury: p.injury,
     source,
   };
