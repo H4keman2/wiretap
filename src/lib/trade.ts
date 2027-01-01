@@ -239,7 +239,13 @@ export function analyzeTrade(
     if (winner.count < loser.count)
       reasons.push(`fewer bodies to roster (${winner.count} vs ${loser.count})`);
     if (reasons.length === 0) reasons.push("a stronger overall profile");
-    detail = `A ${strength} edge for ${winner.label}: ${reasons.slice(0, 3).join(", ")}. If you're giving that side up, ask for more back.`;
+    // Side A is what you give up, side B what you get back — the closing
+    // advice flips with the winner.
+    const closing =
+      side === "a"
+        ? "You're giving up the better side — ask for more back."
+        : "You're getting the better side.";
+    detail = `A ${strength} edge for ${winner.label}: ${reasons.slice(0, 3).join(", ")}. ${closing}`;
   }
 
   return { metrics, verdict: { edge, headline, detail, side } };
